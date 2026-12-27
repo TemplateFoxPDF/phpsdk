@@ -13,12 +13,14 @@ composer require templatefox/sdk
 
 ## Requirements
 
-- PHP 7.4 or later
+- PHP 8.1 or later
 - ext-curl
 - ext-json
 - ext-mbstring
 
 ## Quick Start
+
+Get your API key from the [dashboard](https://app.templatefox.com/dashboard/api).
 
 ```php
 <?php
@@ -57,9 +59,9 @@ try {
 ## Features
 
 - **Template-based PDF generation** - Create templates with dynamic variables, generate PDFs with your data
-- **Multiple export options** - Get a signed URL (default) or raw binary PDF
+- **Signed download URLs** - Each PDF comes back as a signed URL with a configurable expiration
 - **S3 integration** - Upload generated PDFs directly to your own S3-compatible storage
-- **PSR-18 compatible** - Works with any PSR-18 HTTP client
+- **Guzzle based** - Pass your own Guzzle client as the first constructor argument
 
 ## API Methods
 
@@ -69,12 +71,33 @@ try {
 $request = new CreatePdfRequest([
     'template_id' => 'TEMPLATE_ID',
     'data' => ['name' => 'John Doe'],
-    'export_type' => 'url',      // 'url' or 'binary'
     'expiration' => 86400,       // URL expiration in seconds
     'filename' => 'invoice-001', // Custom filename
 ]);
 
 $response = $api->createPdf($request);
+```
+
+The response carries a signed URL: download the file from it. The SDK cannot parse the `binary` export type;
+if you need the PDF bytes in the response itself, call the REST API directly with `export_type: "binary"`.
+
+### Async PDF Generation
+
+Queue a job, then poll it or receive a webhook:
+
+```php
+use TemplateFox\Api\PDFAsyncApi;
+use TemplateFox\Model\CreateAsyncPdfRequest;
+
+$asyncApi = new PDFAsyncApi(null, $config);
+
+$job = $asyncApi->createPdfAsync(new CreateAsyncPdfRequest([
+    'template_id' => 'TEMPLATE_ID',
+    'data' => ['name' => 'John Doe'],
+]));
+
+$status = $asyncApi->getPdfJob($job->getJobId());
+echo $status->getStatus() . "\n";
 ```
 
 ### Templates
@@ -128,7 +151,7 @@ $integrationsApi = new IntegrationsApi(null, $config);
 $s3Config = new S3ConfigRequest([
     'endpoint_url' => 'https://s3.amazonaws.com',
     'access_key_id' => 'AKIAIOSFODNN7EXAMPLE',
-    'secret_access_key' => 'your-secret-key',
+    'secret_access_key' => 'your-secret-access-key',
     'bucket_name' => 'my-pdf-bucket',
     'default_prefix' => 'generated/pdfs/',
 ]);
@@ -157,14 +180,14 @@ try {
     $response = $api->createPdf($request);
 } catch (ApiException $e) {
     switch ($e->getCode()) {
+        case 401:
+            echo "Invalid API key\n";
+            break;
         case 402:
             echo "Insufficient credits\n";
             break;
         case 403:
-            echo "Access denied - check your API key\n";
-            break;
-        case 404:
-            echo "Template not found\n";
+            echo "Template not found or not accessible with this API key\n";
             break;
         default:
             echo "Error: " . $e->getMessage() . "\n";
@@ -198,7 +221,7 @@ public function register()
 
 - [API Documentation](https://templatefox.com/docs)
 - [Swagger UI](https://api.templatefox.com/docs)
-- [Dashboard](https://templatefox.com/dashboard)
+- [Get your API key](https://app.templatefox.com/dashboard/api)
 
 ## Support
 
